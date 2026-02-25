@@ -1,7 +1,7 @@
-# Skills Profile: Geospatial AI & Map De-texting
+# Skills Profile: Geospatial AI Map Reading
 
 ## 🗺️ Core Competency: Computational Cartography
-Expertise in transforming static, historical raster scans into structured, queryable vector data through advanced machine vision.
+Expertise in transforming scans of paper maps into structured, queryable vector data through advanced machine vision.
 
 ### 1. Advanced Image Segmentation
 * **Semantic & Instance Segmentation:** Utilizing **Segment Anything Model (SAM)** and **SegFormer** architectures to isolate features based on morphology rather than pixel value.
@@ -21,6 +21,7 @@ Expertise in transforming static, historical raster scans into structured, query
 | **Map Extraction** | `mapKurator`, `MapReader`, `Tesseract` |
 | **Vector Analysis** | `GeoPandas`, `Shapely`, `Momepy` |
 | **Environment** | `Docker`, `Jupyter`, `Lonboard` |
+| Serves as new implementations of  MapReader https://mapreader.readthedocs.io/en/latest/ and MapKurator https://knowledge-computing.github.io/mapkurator-doc/#/docs/introduction
 
 ---
 

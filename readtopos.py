@@ -47,6 +47,7 @@ def _():
 @app.cell
 def _(mo, tiff_files):
     # this is a setup cell
+    # choose your .tiff and set your parameters.
     import numpy as np
     import polars as pl
     import geopandas as gpd
@@ -96,6 +97,7 @@ def _(mo, tiff_files):
 def _(tiff_selector):
     def _():
         # Load metadata and display stats based on the global tiff_selector
+        # after you change any values in the selector cell above, run this cell  that to trigger output shapefiles.
         import pathlib
         import marimo as mo
         import rioxarray
@@ -145,11 +147,13 @@ def _(mo):
 
 
 @app.cell
-def _(measure, mo, np, text_mask):
-    # i think this runs on remnats of the default image when it first loads
+def _(measure, mo, np, text_mask, tiff_selector):
+    # i think this runs on remnants of the default image when it first loads
     # and then it gets called again later with the current image
+
     def _():
         from skimage import morphology
+        print(f"Running full-resolution analysis for: {tiff_selector.value}")
 
         # 1. Clean the mask: Remove very thin "noise" and break thin connections
         # This helps separate buildings from roads that they might be touching
@@ -211,6 +215,7 @@ def _(
 ):
     def _():
         mo.stop(not tiff_selector.value)
+        print(f"Running extraction results for: {tiff_selector.value}")
 
         # 1. Load and Preprocess
         path_to_file = tiff_dir / tiff_selector.value
@@ -274,10 +279,11 @@ def _(
 
 
 @app.cell
-def _(measure, mo, np, text_mask):
+def _(measure, mo, np, text_mask, tiff_selector):
     # masks try 2
     # if this is just a function definition, I don't know why it runs when it's first loaded. Where is it getting its data?
     def _():
+        print(f"Running mask classification (try 2) for: {tiff_selector.value}")
         # Updated mask initialization with geometric heuristics
         # 1. Text: Small, horizontal (orientation near 0 or pi), high eccentricity
         # 2. Small Buildings: ~80 to 200 pixels
@@ -349,6 +355,7 @@ def _(
 ):
     def _():
         import shapely.geometry as sg
+        print(f"Compiling building polygons for: {tiff_selector.value}")
 
         # Ensure dependencies are available
         mo.stop(not tiff_selector.value, mo.md("No TIFF selected."))
@@ -499,10 +506,11 @@ def _(folium, mo, pyproj, raster, sampled_buildings):
 
 
 @app.cell
-def _(measure, mo, np, text_mask):
+def _(measure, mo, np, text_mask, tiff_selector):
     # try 3 for buildings vs text
     # this cell has a future warning
     def _():
+        print(f"Running refined heuristic classification (try 3) for: {tiff_selector.value}")
         # Updated classification with Solidity and Axis Length heuristics
         # 1. Text: Very small, horizontal, medium solidity.
         # 2. Buildings: Medium to Large, HIGH solidity (rectangular/square).
@@ -620,9 +628,15 @@ def _(raster, tiff_selector):
             _tiff_path = pathlib.Path("tiffs") / tiff_selector.value
             _current_raster = rioxarray.open_rasterio(_tiff_path, masked=True)
 
-        # Downsample for performance
-        # 1/5th resolution (every 5th pixel) is safer for very large Soviet maps
-        _downsample_factor = 5
+        # Determine an appropriate downsample factor to keep the preview size manageable for Marimo.
+        # To ensure we stay well below 10MB in the notebook frontend, 
+        # we aim for a maximum dimension of around 1200 pixels.
+        _max_dim = max(_current_raster.rio.width, _current_raster.rio.height)
+        _downsample_factor = max(1, int(_max_dim / 1200))
+    
+        # Safety floor
+        _downsample_factor = max(_downsample_factor, 1)
+
         _preview_data = _current_raster.isel(
             x=slice(0, -1, _downsample_factor), 
             y=slice(0, -1, _downsample_factor)
@@ -638,7 +652,7 @@ def _(raster, tiff_selector):
         else:
             _plot_data = _preview_data.squeeze().values
 
-        plt.figure(figsize=(12, 10))
+        plt.figure(figsize=(10, 8))
         plt.imshow(_plot_data, cmap="gray" if _preview_data.rio.count == 1 else None)
         plt.title(f"Visual Preview: {tiff_selector.value} (Downsampled {_downsample_factor}x)")
         plt.axis("off")
@@ -652,10 +666,12 @@ def _(raster, tiff_selector):
 
 
 @app.cell
-def _(measure, np, raster, text_mask, threshold_slider):
+def _(measure, np, raster, text_mask, threshold_slider, tiff_selector):
     # This is an analytics cell that runs for a while
 
     import matplotlib.pyplot as plt
+
+    print(f"Running visual analytics for: {tiff_selector.value}")
 
     if 'text_mask' not in locals() and 'raster' in locals():
         # Convert to grayscale if it's RGB
@@ -890,7 +906,7 @@ def slowocrcell(grayscale, measure, mo, np, pl, text_mask, tiff_selector):
     from PIL import Image
 
     # Print the name of the current map
-    print(f"Current Map: {tiff_selector.value}")
+    print(f"Running OCR for: {tiff_selector.value}")
 
     # Re-extract the text_only_mask from the grayscale data if not globally available
     # based on the classification logic from previous cells
@@ -906,7 +922,7 @@ def slowocrcell(grayscale, measure, mo, np, pl, text_mask, tiff_selector):
 
         # Heuristic for text: Small chunks, horizontal-ish
         if _area < 150:
-            _is_horizontal = _orientation > 1.3 or _orientation < 0.3
+            _is_horizontal = _orientation > 1.3 or _orientation < 0.2
             if _is_horizontal and _solidity > 0.3:
                 for _coord in _prop.coords:
                     _text_only_mask_local[_coord[0], _coord[1]] = 1
@@ -1011,10 +1027,11 @@ def _(
         import geopandas as gpd
         import os
         import shapely.geometry as sg
+        print(f"Exporting data for: {tiff_selector.value}")
 
         # Ensure necessary objects are available
         mo.stop(not tiff_selector.value, mo.md("No TIFF selected for export."))
-    
+
         _base_name = pathlib.Path(tiff_selector.value).stem
 
         # Re-load raster to avoid NameError if not globally available
@@ -1032,13 +1049,13 @@ def _(
 
         _buildings_polygons = []
         _roads_polygons = []
-    
+
         _transformer_export = pyproj.Transformer.from_crs(_raster_export.rio.crs, "EPSG:4326", always_xy=True)
 
         for _prop in _props_init_export:
             _is_building = 60 <= _prop.area <= 2000 and _prop.solidity > 0.8
             _is_road = _prop.eccentricity > 0.97 or (_prop.area > 500 and _prop.solidity < 0.3)
-        
+
             if not (_is_building or _is_road):
                 continue
 
@@ -1053,7 +1070,7 @@ def _(
                 _cols = _contour[:, 1] + _prop.slice[1].start
                 _lons, _lats = _raster_export.rio.transform() * (_cols, _rows)
                 _wgs_coords = [_transformer_export.transform(x, y) for x, y in zip(_lons, _lats)]
-            
+
                 if len(_wgs_coords) >= 3:
                     _geom = sg.Polygon(_wgs_coords)
                     _entry = {"geometry": _geom, "area_px": _prop.area, "solidity": _prop.solidity}
